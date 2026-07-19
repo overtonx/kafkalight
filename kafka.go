@@ -187,7 +187,22 @@ func (r *KafkaRouter) Close(ctx context.Context) error {
 	close(r.doneCh)
 	r.mu.Unlock()
 
-	r.logger.Info("shutting down, waiting for message handlers to finish")
+	// The listener goroutine must fully stop polling the consumer before we
+	// call consumer.Close(): confluent-kafka-go's Close() polls the same
+	// underlying event queue internally until the close completes, and
+	// polling it concurrently from two goroutines can steal the close
+	// completion event and make Close() spin forever. So we wait for the
+	// read loop to exit first, and only then touch the consumer.
+	r.logger.Info("shutting down, waiting for listener to stop")
+
+	select {
+	case <-r.listenerDone:
+		r.logger.Info("listener stopped")
+	case <-ctx.Done():
+		r.logger.Warn("context cancelled, timed out waiting for listener to stop; consumer close may race with an in-flight read")
+	}
+
+	r.logger.Info("waiting for message handlers to finish")
 
 	waitCh := make(chan struct{})
 	go func() {
@@ -203,15 +218,5 @@ func (r *KafkaRouter) Close(ctx context.Context) error {
 	}
 
 	r.logger.Info("closing kafka consumer")
-	if err := r.consumer.Close(); err != nil {
-		return err
-	}
-
-	select {
-	case <-r.listenerDone:
-	case <-ctx.Done():
-		r.logger.Warn("context cancelled, timed out waiting for listener to stop")
-	}
-
-	return nil
+	return r.consumer.Close()
 }
