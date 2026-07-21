@@ -36,6 +36,16 @@ func Test_errorHandler(t *testing.T) {
 			},
 		},
 		{
+			name: "With max poll interval exceeded error",
+			err:  kafka.NewError(kafka.ErrMaxPollExceeded, "test", false),
+			expect: func(t *testing.T, logs *observer.ObservedLogs) {
+				t.Helper()
+				assert.Equal(t, 1, logs.Len(), "Expected 1 log entry for max poll exceeded error")
+				assert.Contains(t, logs.All()[0].Message, "max.poll.interval.ms",
+					"Expected a dedicated diagnostic message for max poll exceeded")
+			},
+		},
+		{
 			name: "With another error",
 			err:  errors.New("test"),
 			expect: func(t *testing.T, logs *observer.ObservedLogs) {
