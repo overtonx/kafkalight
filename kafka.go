@@ -2,6 +2,7 @@ package kafkalight
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -120,6 +121,11 @@ func (r *KafkaRouter) StartListening(ctx context.Context) error {
 
 		msg, err := r.consumer.ReadMessage(r.readTimeout)
 		if err != nil {
+			var kerr *kafka.Error
+			if errors.As(err, &kerr) && kerr.IsFatal() {
+				panic(kerr)
+			}
+
 			r.errorHandler(err)
 			continue
 		}
