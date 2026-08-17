@@ -208,15 +208,15 @@ func (r *KafkaRouter) Close(ctx context.Context) error {
 		r.logger.Warn("context cancelled, timed out waiting for message handlers to finish")
 	}
 
-	r.logger.Info("closing kafka consumer")
-	if err := r.consumer.Close(); err != nil {
-		return err
-	}
-
 	select {
 	case <-r.listenerDone:
 	case <-ctx.Done():
 		r.logger.Warn("context cancelled, timed out waiting for listener to stop")
+	}
+
+	r.logger.Info("closing kafka consumer")
+	if err := r.consumer.Close(); err != nil {
+		return err
 	}
 
 	return nil
